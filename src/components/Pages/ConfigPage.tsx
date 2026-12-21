@@ -160,6 +160,31 @@ function formatLastAccess(iso: string | null | undefined): { text: string; title
   return { text, title: date.toLocaleString("es") };
 }
 
+// ─── Orden de la tabla de usuarios ───────────────────────────────────────────
+
+type UserSort = "name" | "lastAccess";
+
+const byName = (a: AppUser, b: AppUser) =>
+  a.name.localeCompare(b.name, "es", { sensitivity: "base" });
+
+/**
+ * "name" (por defecto): alfabético (A–Z), sin distinguir mayúsculas ni acentos.
+ * "lastAccess": la conexión más reciente primero; quienes nunca han entrado van
+ * al final, y los empates se ordenan por nombre.
+ * No muta la lista original.
+ */
+function sortUsers(list: AppUser[], sort: UserSort): AppUser[] {
+  const copy = [...list];
+  if (sort === "lastAccess") {
+    return copy.sort((a, b) => {
+      const ta = a.lastAccess ? new Date(a.lastAccess).getTime() : -Infinity;
+      const tb = b.lastAccess ? new Date(b.lastAccess).getTime() : -Infinity;
+      return tb === ta ? byName(a, b) : tb > ta ? 1 : -1;
+    });
+  }
+  return copy.sort(byName);
+}
+
 // ─── UsersTab ─────────────────────────────────────────────────────────────────
 
 function UsersTab({ newUserTick = 0 }: { newUserTick?: number }) {
@@ -175,9 +200,10 @@ function UsersTab({ newUserTick = 0 }: { newUserTick?: number }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deptFilter, setDeptFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<UserSort>("name");
 
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    const visible = users.filter((u) => {
       if (statusFilter === "active"   && !(u.status === "active"   && u.lastAccess !== null)) return false;
       if (statusFilter === "pending"  && !(u.status === "active"   && u.lastAccess === null)) return false;
       if (statusFilter === "inactive" && u.status !== "inactive") return false;
@@ -188,7 +214,8 @@ function UsersTab({ newUserTick = 0 }: { newUserTick?: number }) {
       }
       return true;
     });
-  }, [users, search, statusFilter, deptFilter]);
+    return sortUsers(visible, sortBy);
+  }, [users, search, statusFilter, deptFilter, sortBy]);
 
   useEffect(() => {
     dispatch(fetchUsers());
@@ -282,6 +309,16 @@ function UsersTab({ newUserTick = 0 }: { newUserTick?: number }) {
             options={[
               { value: "all", label: "Todos" },
               ...DEPARTMENT_LIST.map((d) => ({ value: d, label: DEPARTMENTS[d].label })),
+            ]}
+          />
+          <FilterSelect
+            value={sortBy}
+            onChange={(v) => setSortBy(v as UserSort)}
+            label="Ordenar por"
+            className="w-56"
+            options={[
+              { value: "name",       label: "Alfabéticamente" },
+              { value: "lastAccess", label: "Última conexión" },
             ]}
           />
           {(search || statusFilter !== "all" || deptFilter !== "all") && (
